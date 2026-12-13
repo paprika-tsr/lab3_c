@@ -24,5 +24,6 @@ int  deque_pop_front (Deque*);
 int  deque_is_empty(const Deque*);
 int  deque_size(const Deque*);
 void deque_print(const Deque*);
+void deque_edit(Deque*, int index, int new_value);
 
 #endif
