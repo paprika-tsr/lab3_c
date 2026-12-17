@@ -92,14 +92,34 @@ void deque_print(const Deque *d) {
     printf("\n");
 }
 
-void deque_edit(Deque *d, int index, int new_value) {
-    if (!d || index < 0 || index >= d->size) {
+void deque_print_indexed(const Deque *d) {
+    if (!d || !d->head) {
+        printf("(ряд пуст)\n");
         return;
     }
-    
+
+    int i = 0;
+    Node *cur = d->head;
+    while (cur) {
+        printf("[%d] %d", i, cur->value);
+        if (cur->next) {
+            printf("  ");
+        }
+        cur = cur->next;
+        i++;
+    }
+    printf("\n");
+}
+
+int deque_edit(Deque *d, int index, int new_value) {
+    if (!d || index < 0 || index >= d->size) {
+        return 0;
+    }
+
     Node *cur = d->head;
     for (int i = 0; i < index; i++) {
         cur = cur->next;
     }
     cur->value = new_value;
+    return 1;
 }

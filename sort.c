@@ -1,9 +1,9 @@
 #include "sort.h"
-#include <stdio.h>
+#include <stddef.h>
 
 
 void swap_adjacent(Deque *d, Node *a, Node *b) {
-    if (!a || !b || a->next != b) return;
+    if (!d || !a || !b || a->next != b) return;
 
     Node *prev_a = a->prev;
     Node *next_b = b->next;
@@ -39,10 +39,10 @@ void swap_nodes(Deque *d, Node *a, Node *b) {
     Node *b_prev = b->prev, *b_next = b->next;
 
     if (a_prev) a_prev->next = b; else d->head = b;
-    if (a_next) a_next->prev = b;
+    if (a_next) a_next->prev = b; else d->tail = b;
 
     if (b_prev) b_prev->next = a; else d->head = a;
-    if (b_next) b_next->prev = a;
+    if (b_next) b_next->prev = a; else d->tail = a;
 
     a->prev = b_prev; a->next = b_next;
     b->prev = a_prev; b->next = a_next;
@@ -71,24 +71,35 @@ void bubble_sort_deque(Deque *d) {
 
 
 void sift_down(Deque *d, int i, int n) {
+    int largest, left, right;
+    Node *node_i, *node_l, *node_r, *node_largest, *node_target;
+
     while (1) {
-        int largest = i;
-        int left = 2 * i + 1;
-        int right = 2 * i + 2;
+        if (n < 2 || i > (n - 2) / 2) {
+            break;
+        }
 
-        Node *node_i = get_node_by_index(d, i);
-        Node *node_l = get_node_by_index(d, left);
-        Node *node_r = get_node_by_index(d, right);
+        left = 2 * i + 1;
+        right = left + 1;
+        largest = i;
 
-        if (left < n && node_l && node_i && node_l->value > node_i->value)
+        node_i = get_node_by_index(d, i);
+        node_l = get_node_by_index(d, left);
+
+        if (node_i && node_l && node_l->value > node_i->value) {
             largest = left;
+        }
 
-        Node *node_largest = get_node_by_index(d, largest);
-        if (right < n && node_r && node_largest && node_r->value > node_largest->value)
-            largest = right;
+        if (right < n) {
+            node_r = get_node_by_index(d, right);
+            node_largest = get_node_by_index(d, largest);
+            if (node_r && node_largest && node_r->value > node_largest->value) {
+                largest = right;
+            }
+        }
 
         if (largest != i) {
-            Node *node_target = get_node_by_index(d, largest);
+            node_target = get_node_by_index(d, largest);
             swap_nodes(d, node_i, node_target);
             i = largest;
         } else {
