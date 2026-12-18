@@ -122,7 +122,6 @@ static void interactive_edit(Deque *d) {
                 return;
             }
 
-            /* первое число — индекс */
             errno = 0;
             idx_long = strtol(p, &end1, 10);
             if (end1 == p ||
@@ -132,7 +131,6 @@ static void interactive_edit(Deque *d) {
                 continue;
             }
 
-            /* пропускаем пробелы между числами */
             p = end1;
             while (*p == ' ' || *p == '\t') {
                 p++;
@@ -142,7 +140,6 @@ static void interactive_edit(Deque *d) {
                 continue;
             }
 
-            /* второе число — новое значение */
             errno = 0;
             val_long = strtol(p, &end2, 10);
             if (end2 == p ||
@@ -152,7 +149,6 @@ static void interactive_edit(Deque *d) {
                 continue;
             }
 
-            /* после второго числа не должно быть ничего, кроме пробелов/переноса */
             p = end2;
             while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') {
                 p++;
