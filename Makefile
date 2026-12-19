@@ -1,4 +1,4 @@
-CC = gcc
+CC = clang
 CFLAGS = -Wall -Wextra
 TARGET = lab3
 OBJS = main.o app.o dek.o sort.o file_io.o

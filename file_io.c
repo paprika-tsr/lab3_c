@@ -24,7 +24,7 @@ Deque *read_deque_from_stdin(void) {
 
     printf("Введите числа через пробел: ");
     if (fgets(line, sizeof(line), stdin) == NULL) {
-        return NULL; /* EOF или ошибка */
+        return NULL;
     }
 
     if (strchr(line, '\n') == NULL && !feof(stdin)) {
