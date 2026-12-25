@@ -1,308 +1,197 @@
 #include "app.h"
-#include "dek.h"
 #include "file_io.h"
 #include "sort.h"
-
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
-#include <errno.h>
-#include <limits.h>
-#include <stdlib.h>
 
 
-static int read_line(char *buf, int size) {
-    char dump[256];
+static int read_line(char *line, int capacity)
+{
+    if (!fgets(line, capacity, stdin)) return 0;
+    if (!strchr(line, '\n')) {
+        char rest[128];
 
-    if (fgets(buf, size, stdin) == NULL) {
-        return 0;
-    }
-
-    if (strchr(buf, '\n') == NULL && !feof(stdin)) {
-        while (fgets(dump, sizeof(dump), stdin) != NULL &&
-               strchr(dump, '\n') == NULL) {
+        if (fgets(rest, sizeof(rest), stdin) != NULL &&
+            strcmp(rest, "\n") != 0 && strcmp(rest, "\r\n") != 0) {
+            while (!strchr(rest, '\n') &&
+                   fgets(rest, sizeof(rest), stdin) != NULL) {
+            }
+            puts("Слишком длинная строка. Попробуйте ещё раз.");
+            return -1;
         }
     }
+    line[strcspn(line, "\r\n")] = '\0';
     return 1;
 }
 
-static void trim_whitespace(char *s) {
-    char *start;
-    char *end;
-
-    start = s;
-    while (*start == ' ' || *start == '\t' || *start == '\r' || *start == '\n') {
-        start++;
-    }
-    if (start != s) {
-        memmove(s, start, strlen(start) + 1);
-    }
-
-    end = s + strlen(s);
-    while (end > s && (end[-1] == ' ' || end[-1] == '\t' ||
-                       end[-1] == '\r' || end[-1] == '\n')) {
-        end--;
-    }
-    *end = '\0';
-}
-
-static int ask_yes_no(const char *prompt) {
-    char line[256];
-
+static int ask_yes_no(const char *question)
+{
+    char line[128];
     while (1) {
-        printf("%s", prompt);
-        if (!read_line(line, sizeof(line))) {
-            return -1;
+        printf("%s (да/нет): ", question);
+        fflush(stdout);
+        int status = read_line(line, sizeof(line));
+        if (status <= 0) {
+            if (status == 0) return 0;
+            continue;
         }
-
-        trim_whitespace(line);
-
-        if (strcmp(line, "да") == 0 ||
-            strcmp(line, "Да") == 0 ||
-            strcmp(line, "ДА") == 0 ||
-            strcmp(line, "yes") == 0 ||
-            strcmp(line, "Yes") == 0 ||
-            strcmp(line, "YES") == 0) {
-            return 1;
+        char *word = strtok(line, " \t");
+        if (word && !strtok(NULL, " \t")) {
+            if (!strcmp(word, "да") || !strcmp(word, "Да") || !strcmp(word, "ДА") ||
+                !strcmp(word, "yes") || !strcmp(word, "Yes") || !strcmp(word, "YES"))
+                return 1;
+            if (!strcmp(word, "нет") || !strcmp(word, "Нет") || !strcmp(word, "НЕТ") ||
+                !strcmp(word, "no") || !strcmp(word, "No") || !strcmp(word, "NO"))
+                return 0;
         }
-
-        if (strcmp(line, "нет") == 0 ||
-            strcmp(line, "Нет") == 0 ||
-            strcmp(line, "НЕТ") == 0 ||
-            strcmp(line, "no") == 0 ||
-            strcmp(line, "No") == 0 ||
-            strcmp(line, "NO") == 0) {
-            return 0;
-        }
-
-        printf("Непонятный ответ. Введите полностью 'да' или 'нет'.\n");
+        puts("Введите да или нет.");
     }
 }
 
-static void interactive_edit(Deque *d) {
-    int first_question;
-    int ans;
+static int edit_value(Deque *d, int number, int value)
+{
+    if (number < 0) return 0;
+    Deque temp = {0};
+    Node *node;
+    while (number > 0 && (node = deque_take_front(d)) != NULL) {
+        deque_put_back(&temp, node);
+        number--;
+    }
 
-    first_question = 1;
-    while (1) {
-        if (first_question) {
-            ans = ask_yes_no("Отредактировать элемент по номеру? (да/нет): ");
-            first_question = 0;
-        } else {
-            ans = ask_yes_no("Отредактировать ещё один элемент? (да/нет): ");
-        }
+    Node *target = deque_take_front(d);
+    if (target) {
+        target->value = value;
+        deque_put_front(d, target);
+    }
 
-        if (ans != 1) {
-            break;
-        }
+    while ((node = deque_take_back(&temp)) != NULL)
+        deque_put_front(d, node);
+    return target != NULL;
+}
 
-        printf("Текущий ряд с номерами:\n");
-        deque_print_indexed(d);
+static void interactive_edit(Deque *d)
+{
+    char line[128];
+    while (ask_yes_no("Изменить элемент по номеру?")) {
+        int number = 0;
+        for (const Node *p = d->head; p; p = p->next)
+            printf("[%d] %d  ", number++, p->value);
+        putchar('\n');
 
         while (1) {
-            char line[256];
-            char *p;
-            char *end1;
-            char *end2;
-            long idx_long, val_long;
-            int index, new_value;
+            printf("Номер и новое значение через пробел (Enter — отмена): ");
+            fflush(stdout);
+            int status = read_line(line, sizeof(line));
+            if (status == 0) return;
+            if (status < 0) continue;
 
-            printf("Введите номер (0..%d) и новое значение через пробел (Enter - отмена): ",
-                   d->size - 1);
-            if (!read_line(line, sizeof(line))) {
-                return;
-            }
-
-            p = line;
-            while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') {
-                p++;
-            }
-            if (*p == '\0') {
-                printf("Редактирование отменено.\n");
-                return;
-            }
-
-            errno = 0;
-            idx_long = strtol(p, &end1, 10);
-            if (end1 == p ||
-                errno == ERANGE ||
-                idx_long < INT_MIN || idx_long > INT_MAX) {
-                printf("Ошибка: введите два целых числа (например: 1 25) или Enter для отмены.\n");
-                continue;
-            }
-
-            p = end1;
-            while (*p == ' ' || *p == '\t') {
-                p++;
-            }
-            if (*p == '\0' || *p == '\r' || *p == '\n') {
-                printf("Ошибка: нужно два числа. Введите, например: 1 25, или Enter для отмены.\n");
-                continue;
-            }
-
-            errno = 0;
-            val_long = strtol(p, &end2, 10);
-            if (end2 == p ||
-                errno == ERANGE ||
-                val_long < INT_MIN || val_long > INT_MAX) {
-                printf("Ошибка: второе число некорректно или вне диапазона int.\n");
-                continue;
-            }
-
-            p = end2;
-            while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') {
-                p++;
-            }
-            if (*p != '\0') {
-                printf("Ошибка: лишние символы после двух чисел.\n");
-                continue;
-            }
-
-            index = (int)idx_long;
-            new_value = (int)val_long;
-
-            if (index < 0 || index >= d->size) {
-                printf("Ошибка: номер элемента должен быть от 0 до %d.\n", d->size - 1);
-                continue;
-            }
-
-            if (deque_edit(d, index, new_value)) {
-                printf("Готово: элемент [%d] изменён на %d.\n", index, new_value);
+            char *first = strtok(line, " \t");
+            if (!first) return;
+            char *second = strtok(NULL, " \t");
+            int value;
+            if (!parse_int(first, &number) || !parse_int(second, &value) ||
+                strtok(NULL, " \t")) {
+                puts("Введите два целых числа, например 1 -5.");
+            } else if (!edit_value(d, number, value)) {
+                puts("Такого номера нет. Выберите номер из списка.");
+            } else {
+                printf("Элемент [%d] изменён на %d.\n", number, value);
                 break;
             }
-
-            printf("Не удалось изменить элемент.\n");
-            break;
         }
     }
 }
 
-void run_interactive(void) {
-    Deque *d;
-    int ans;
+static void sort_and_print(Deque *d)
+{
+    bubble_sort_deque(d);
+    puts("Отсортированный ряд:");
+    deque_print(d);
+}
 
+void run_interactive(void)
+{
     while (1) {
-        while (1) {
-            d = read_deque_from_stdin();
-            if (!d) {
-                printf("Ввод прерван (EOF). Завершение работы.\n");
-                return;
-            }
-            if (deque_size(d) == 0) {
-                printf("Числа не распознаны - ряд пуст. Введите последовательность чисел заново.\n");
-                deque_free(d);
-                continue;
-            }
-            break;
+        Deque *d = read_deque_from_stdin();
+        if (!d) return;
+        if (deque_is_empty(d)) {
+            puts("Введите хотя бы одно целое число.");
+            deque_free(d);
+            continue;
         }
-
-        printf("\nИсходный ряд:\n");
-        deque_print_indexed(d);
-
-        write_deque_to_file(d, "input.txt");
-        printf("Исходный ряд сохранён в input.txt.\n");
+        puts("Исходный ряд:");
+        deque_print(d);
 
         interactive_edit(d);
+        if (write_deque_to_file(d, "input.txt") == 0)
+            puts("Ряд перед сортировкой сохранён в input.txt.");
 
-        if (deque_size(d) < 2) {
-            printf("В ряду меньше двух элементов - сортировка не требуется.\n");
-        } else {
-            bubble_sort_deque(d);
-        }
-
-        printf("Отсортированный ряд:\n");
-        deque_print_indexed(d);
-
-        write_deque_to_file(d, "output.txt");
-        printf("Отсортированный ряд сохранён в output.txt.\n");
-
+        sort_and_print(d);
+        if (write_deque_to_file(d, "output.txt") == 0)
+            puts("Результат сохранён в output.txt.");
         deque_free(d);
-
-        ans = ask_yes_no("\nПовторить работу? (да/нет): ");
-        if (ans != 1) {
-            printf("Завершение работы.\n");
-            break;
-        }
-        printf("\n");
+        if (!ask_yes_no("Повторить работу?")) return;
     }
 }
 
-int run_file_mode(const char *filename) {
-    Deque *d;
-
-    d = read_deque_from_file(filename);
-    if (!d) {
-        return 1;
-    }
-
-    if (deque_size(d) == 0) {
-        printf("Файл \"%s\" не содержит ни одного корректного числа.\n", filename);
+int run_file_mode(const char *filename)
+{
+    Deque *d = read_deque_from_file(filename);
+    if (!d) return 1;
+    if (deque_is_empty(d)) {
+        puts("В файле нет целых чисел.");
         deque_free(d);
         return 1;
     }
-
-    printf("Предыдущий ряд (из файла %s):\n", filename);
-    deque_print_indexed(d);
-
-    write_deque_to_file(d, "input.txt");
-    printf("Исходный ряд сохранён в input.txt.\n");
-
-    if (deque_size(d) < 2) {
-        printf("В ряду меньше двух элементов - сортировка не требуется.\n");
-    } else {
-        bubble_sort_deque(d);
-    }
-
-    printf("Отсортированный ряд:\n");
-    deque_print_indexed(d);
-
-    write_deque_to_file(d, "output.txt");
-    printf("Отсортированный ряд сохранён в output.txt.\n");
-
+    puts("Исходный ряд из файла:");
+    deque_print(d);
+    sort_and_print(d);
     deque_free(d);
     return 0;
 }
 
-int run_benchmark_mode(const char *filename) {
-    Deque *d1;
-    Deque *d2;
-    int n;
-    clock_t t1, t2, t3, t4;
-    double bubble_time, heap_time;
-
-    d1 = read_deque_from_file(filename);
-    if (!d1) {
+int run_benchmark_mode(const char *filename)
+{
+    Deque *a = read_deque_from_file(filename);
+    if (!a) return 1;
+    Deque *b = deque_create();
+    if (!b) {
+        deque_free(a);
         return 1;
     }
 
-    if (deque_size(d1) < 2) {
-        printf("Файл \"%s\": элементов меньше двух, сравнивать сортировки не имеет смысла.\n", filename);
-        deque_free(d1);
+    size_t count = 0;
+    for (const Node *p = a->head; p; p = p->next) {
+        if (deque_push_back(b, p->value) != 0) {
+            puts("Недостаточно памяти.");
+            deque_free(a);
+            deque_free(b);
+            return 1;
+        }
+        count++;
+    }
+    if (count < 2) {
+        puts("Для сравнения нужно хотя бы два числа.");
+        deque_free(a);
+        deque_free(b);
         return 1;
     }
 
-    n = deque_size(d1);
+    clock_t start = clock();
+    bubble_sort_deque(a);
+    clock_t middle = clock();
+    heap_sort_deque(b);
+    clock_t finish = clock();
+    deque_free(a);
+    deque_free(b);
 
-    t1 = clock();
-    bubble_sort_deque(d1);
-    t2 = clock();
-    bubble_time = (double)(t2 - t1) / CLOCKS_PER_SEC;
-    deque_free(d1);
-
-    d2 = read_deque_from_file(filename);
-    if (!d2) {
+    if (start == (clock_t)-1 || middle == (clock_t)-1 || finish == (clock_t)-1) {
+        puts("Не удалось измерить время.");
         return 1;
     }
-
-    t3 = clock();
-    heap_sort_deque(d2);
-    t4 = clock();
-    heap_time = (double)(t4 - t3) / CLOCKS_PER_SEC;
-    deque_free(d2);
-
-    printf("Файл: %s | Элементов: %d\n", filename, n);
-    printf("Сортировка пузырьком:     %.6f сек\n", bubble_time);
-    printf("Пирамидальная сортировка: %.6f сек\n", heap_time);
-
+    printf("Элементов: %zu\n", count);
+    printf("Пузырьковая: %.6f с\n", (double)(middle - start) / CLOCKS_PER_SEC);
+    printf("Пирамидальная: %.6f с\n", (double)(finish - middle) / CLOCKS_PER_SEC);
     return 0;
 }

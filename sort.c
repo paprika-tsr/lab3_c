@@ -2,125 +2,128 @@
 #include <stddef.h>
 
 
-void swap_adjacent(Deque *d, Node *a, Node *b) {
-    if (!d || !a || !b || a->next != b) return;
+void bubble_sort_deque(Deque *d)
+{
+    if (deque_is_empty(d)) return;
 
-    Node *prev_a = a->prev;
-    Node *next_b = b->next;
-
-    if (prev_a) prev_a->next = b;
-    else d->head = b;
-
-    b->prev = prev_a;
-    b->next = a;
-
-    a->prev = b;
-    a->next = next_b;
-
-    if (next_b) next_b->prev = a;
-    else d->tail = a;
-}
-
-Node* get_node_by_index(Deque *d, int index) {
-    if (!d || index < 0 || index >= d->size) return NULL;
-    Node *cur = d->head;
-    for (int i = 0; i < index; i++) {
-        cur = cur->next;
-    }
-    return cur;
-}
-
-void swap_nodes(Deque *d, Node *a, Node *b) {
-    if (!d || !a || !b || a == b) return;
-    if (a->next == b) { swap_adjacent(d, a, b); return; }
-    if (b->next == a) { swap_adjacent(d, b, a); return; }
-
-    Node *a_prev = a->prev, *a_next = a->next;
-    Node *b_prev = b->prev, *b_next = b->next;
-
-    if (a_prev) a_prev->next = b; else d->head = b;
-    if (a_next) a_next->prev = b; else d->tail = b;
-
-    if (b_prev) b_prev->next = a; else d->head = a;
-    if (b_next) b_next->prev = a; else d->tail = a;
-
-    a->prev = b_prev; a->next = b_next;
-    b->prev = a_prev; b->next = a_next;
-}
-
-
-void bubble_sort_deque(Deque *d) {
-    if (!d || d->size < 2) return;
-    
+    Deque temp = {0};
     int swapped;
+
     do {
         swapped = 0;
-        Node *cur = d->head;
-        
-        while (cur && cur->next) {
-            if (cur->value > cur->next->value) {
-                swap_adjacent(d, cur, cur->next);
+        Node *held = deque_take_front(d);
+        Node *next;
+
+        while ((next = deque_take_front(d)) != NULL) {
+            if (held->value > next->value) {
+                deque_put_back(&temp, next);
                 swapped = 1;
             } else {
-                cur = cur->next;
+                deque_put_back(&temp, held);
+                held = next;
             }
         }
+
+        deque_put_back(&temp, held);
+
+
+        while ((next = deque_take_front(&temp)) != NULL) {
+            deque_put_back(d, next);
+        }
+
     } while (swapped);
 }
 
 
+static void split_half(Deque *d, Deque *before)
+{
+    Deque leaves = {0};
+    Node *node;
+    while ((node = deque_take_back(d)) != NULL) {
+        deque_put_front(&leaves, node);
+        node = deque_take_front(d);
+        if (node == NULL) break;
+        deque_put_back(before, node);
+    }
+    *d = leaves;
+}
 
-void sift_down(Deque *d, int i, int n) {
-    int largest, left, right;
-    Node *node_i, *node_l, *node_r, *node_largest, *node_target;
+static Node *find_left(const Deque *before, const Deque *after)
+{
+    Node *child = after->head;
+    for (const Node *p = before->head; p != NULL && child != NULL; p = p->next)
+        child = child->next;
+    return child;
+}
+
+static void sift_down(Deque *after, Deque *before, Node *current)
+{
+    Node *boundary = deque_take_back(before);
+    deque_put_back(before, boundary);
 
     while (1) {
-        if (n < 2 || i > (n - 2) / 2) {
-            break;
-        }
+        Node *left = find_left(before, after);
+        if (left == NULL) break;
+        Node *right = left->next;
+        Node *winner = left;
+        if (right != NULL && right->value > left->value)
+            winner = right;
+        if (winner->value <= current->value) break;
 
-        left = 2 * i + 1;
-        right = left + 1;
-        largest = i;
+        Deque skipped = {0};
+        Node *node;
+        while ((node = deque_take_front(after)) != left)
+            deque_put_back(&skipped, node);
 
-        node_i = get_node_by_index(d, i);
-        node_l = get_node_by_index(d, left);
+        if (winner == right)
+            winner = deque_take_front(after);
 
-        if (node_i && node_l && node_l->value > node_i->value) {
-            largest = left;
-        }
+        deque_put_back(before, winner);
+        while ((node = deque_take_front(&skipped)) != NULL)
+            deque_put_back(before, node);
+        if (winner == right)
+            deque_put_back(before, left);
+    }
 
-        if (right < n) {
-            node_r = get_node_by_index(d, right);
-            node_largest = get_node_by_index(d, largest);
-            if (node_r && node_largest && node_r->value > node_largest->value) {
-                largest = right;
-            }
-        }
+    deque_put_front(after, current);
 
-        if (largest != i) {
-            node_target = get_node_by_index(d, largest);
-            swap_nodes(d, node_i, node_target);
-            i = largest;
-        } else {
-            break;
-        }
+    if (boundary == NULL) {
+        Node *node;
+        while ((node = deque_take_front(after)) != NULL)
+            deque_put_back(before, node);
+        *after = *before;
+        *before = (Deque){0};
+    } else {
+        Node *node;
+        while ((node = deque_take_back(before)) != boundary)
+            deque_put_front(after, node);
+        deque_put_back(before, boundary);
     }
 }
 
-void heap_sort_deque(Deque *d) {
-    if (!d || d->size < 2) return;
-    int n = d->size;
+static void build_heap(Deque *d)
+{
+    Deque before = {0};
+    Node *current;
+    split_half(d, &before);
+    while ((current = deque_take_back(&before)) != NULL)
+        sift_down(d, &before, current);
+}
 
-    for (int i = n / 2 - 1; i >= 0; i--) {
-        sift_down(d, i, n);
-    }
+void heap_sort_deque(Deque *d)
+{
+    if (deque_is_empty(d)) return;
 
-    for (int i = n - 1; i > 0; i--) {
-        Node *root = get_node_by_index(d, 0);
-        Node *last = get_node_by_index(d, i);
-        swap_nodes(d, root, last);
-        
-        sift_down(d, 0, i);
+    Deque before = {0};
+    Deque sorted = {0};
+    Node *maximum;
+    build_heap(d);
+
+    while ((maximum = deque_take_front(d)) != NULL) {
+        deque_put_front(&sorted, maximum);
+        Node *last = deque_take_back(d);
+        if (last != NULL)
+            sift_down(d, &before, last);
     }
+    *d = sorted;
 }

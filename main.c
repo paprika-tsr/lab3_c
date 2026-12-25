@@ -10,16 +10,41 @@ static void print_usage(const char *prog) {
     printf("  %s --benchmark <файл>    - замерить время сортировок\n", prog);
 }
 
-int main(int argc, char *argv[]) {
+int main(int argc, char *argv[])
+{
     if (argc == 1) {
         run_interactive();
-    } else if (argc == 3 && strcmp(argv[1], "--file") == 0) {
-        return run_file_mode(argv[2]);
-    } else if (argc == 3 && strcmp(argv[1], "--benchmark") == 0) {
-        return run_benchmark_mode(argv[2]);
-    } else {
+        return 0;
+    }
+
+    const char *mode = NULL;
+    const char *filename = NULL;
+
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--file") == 0 ||
+            strcmp(argv[i], "--benchmark") == 0) {
+            if (mode != NULL) {
+                puts("Укажите только один режим.");
+                return 1;
+            }
+            mode = argv[i];
+        } else if (argv[i][0] == '-') {
+            continue;
+        } else if (mode != NULL && filename == NULL) {
+            filename = argv[i];
+        } else {
+            print_usage(argv[0]);
+            return 1;
+        }
+    }
+
+    if (mode == NULL || filename == NULL) {
         print_usage(argv[0]);
         return 1;
     }
-    return 0;
+
+    if (strcmp(mode, "--file") == 0)
+        return run_file_mode(filename);
+
+    return run_benchmark_mode(filename);
 }
