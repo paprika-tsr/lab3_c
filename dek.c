@@ -11,7 +11,7 @@ Deque *deque_create(void)
     d->tail = NULL;
     return d;
 }
-
+//присоединить сущ узел к началу дека
 void deque_put_front(Deque *d, Node *n)
 {
     if (d == NULL || n == NULL) return;
@@ -41,7 +41,7 @@ void deque_put_back(Deque *d, Node *n)
 
     d->tail = n;
 }
-
+//отсоединить первый узел но не удалять его из памяти
 Node *deque_take_front(Deque *d)
 {
     if (d == NULL || d->head == NULL) return NULL;
@@ -75,7 +75,7 @@ Node *deque_take_back(Deque *d)
     n->next = NULL;
     return n;
 }
-
+//добавить новое число(создается новый узел)
 int deque_push_front(Deque *d, int value)
 {
     if (d == NULL) return 1;

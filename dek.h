@@ -15,7 +15,7 @@ typedef struct {
 Deque *deque_create(void);
 void deque_free(Deque*);
 
-int deque_push_front(Deque*, int value);
+int deque_push_front(Deque*, int);
 int deque_push_back(Deque*, int value);
 int deque_pop_front(Deque*, int *value);
 int deque_pop_back(Deque*, int *value);
